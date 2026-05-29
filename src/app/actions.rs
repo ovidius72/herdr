@@ -1390,8 +1390,13 @@ impl AppState {
         let Some(tab) = ws.active_tab_mut() else {
             return;
         };
-        // Use a centered rect for the floating pane (50% of area)
-        let float_rect = ratatui::layout::Rect::new(25, 12, 50, 24);
+        // Use 80% centered rect for the floating pane
+        let term = self.view.terminal_area;
+        let width = (term.width as f32 * 0.8) as u16;
+        let height = (term.height as f32 * 0.8) as u16;
+        let x = term.x + (term.width.saturating_sub(width)) / 2;
+        let y = term.y + (term.height.saturating_sub(height)) / 2;
+        let float_rect = ratatui::layout::Rect::new(x, y, width, height);
         if tab.layout.toggle_float(focused, float_rect) {
             ws.reassign_public_pane_numbers_visually();
             self.mark_session_dirty();

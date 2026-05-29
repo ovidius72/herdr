@@ -299,10 +299,9 @@ impl TileLayout {
     /// Toggle float state for the given pane id.
     /// If the pane is floating, unfloat it. If not, float it.
     pub fn toggle_float(&mut self, id: PaneId, rect: Rect) -> bool {
-        if let Some(ref float_info) = self.float {
-            if float_info.id == id {
-                return self.unfloat_pane().is_some();
-            }
+        // If anything is floating, unfloat it regardless of which pane is focused
+        if self.float.is_some() {
+            return self.unfloat_pane().is_some();
         }
         self.float_pane(id, rect)
     }
