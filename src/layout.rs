@@ -24,6 +24,14 @@ impl PaneId {
     }
 }
 
+/// Info about a floating pane overlay.
+#[derive(Clone, Debug)]
+pub struct FloatInfo {
+    pub id: PaneId,
+    /// Position and size of the floating pane.
+    pub rect: Rect,
+}
+
 /// Snapshot of a pane's position and focus state after layout.
 #[derive(Clone)]
 pub struct PaneInfo {
@@ -75,6 +83,7 @@ pub enum Node {
 pub struct TileLayout {
     root: Node,
     focus: PaneId,
+    float: Option<FloatInfo>,
 }
 
 impl TileLayout {
@@ -86,6 +95,7 @@ impl TileLayout {
             Self {
                 root: Node::Pane(root_id),
                 focus: root_id,
+                float: None,
             },
             root_id,
         )
@@ -96,13 +106,22 @@ impl TileLayout {
     }
 
     pub fn pane_count(&self) -> usize {
-        count_panes(&self.root)
+        count_panes(&self.root) + if self.float.is_some() { 1 } else { 0 }
     }
 
     /// Compute rects for all panes given the available area.
     pub fn panes(&self, area: Rect) -> Vec<PaneInfo> {
         let mut result = Vec::new();
         collect_panes(&self.root, area, self.focus, &mut result);
+        if let Some(ref float) = self.float {
+            result.push(PaneInfo {
+                id: float.id,
+                rect: float.rect,
+                inner_rect: float.rect,
+                scrollbar_rect: None,
+                is_focused: float.id == self.focus,
+            });
+        }
         result
     }
 
@@ -129,6 +148,17 @@ impl TileLayout {
             return false;
         }
         let target = self.focus;
+
+        // If the focused pane is floating, just clear it
+        if let Some(ref float) = self.float {
+            if float.id == target {
+                self.float = None;
+                let ids = self.pane_ids();
+                self.focus = ids.first().copied().unwrap_or(target);
+                return true;
+            }
+        }
+
         let ids = self.pane_ids();
         let pos = ids.iter().position(|id| *id == target).unwrap();
         let new_focus = if pos + 1 < ids.len() {
@@ -167,6 +197,66 @@ impl TileLayout {
         if self.pane_ids().contains(&id) {
             self.focus = id;
         }
+    }
+
+    /// Float the focused pane: remove it from the BSP tree and store it
+    /// as an overlay. Returns false if the pane is already floating or
+    /// is the last remaining pane in the tree.
+    pub fn float_pane(&mut self, id: PaneId, rect: Rect) -> bool {
+        if self.float.is_some() {
+            return false;
+        }
+        if self.pane_count() <= 1 {
+            return false;
+        }
+        let ids = self.pane_ids();
+        if !ids.contains(&id) {
+            return false;
+        }
+        let placeholder = PaneId::from_raw(0);
+        let old = std::mem::replace(&mut self.root, Node::Pane(placeholder));
+        if let Some(new_root) = remove_pane(old, id) {
+            self.root = new_root;
+            self.float = Some(FloatInfo { id, rect });
+            // If the focused pane was floated, move focus to a neighbor
+            if self.focus == id {
+                let new_ids = self.pane_ids();
+                self.focus = new_ids.first().copied().unwrap_or(id);
+            }
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Unfloat the currently floating pane: re-insert it into the BSP tree
+    /// as a 50/50 split with the currently focused pane. Returns the pane id
+    /// if successful.
+    pub fn unfloat_pane(&mut self) -> Option<PaneId> {
+        let float_info = self.float.take()?;
+        let id = float_info.id;
+        let target = self.focus;
+        let placeholder = PaneId::from_raw(0);
+        let old = std::mem::replace(&mut self.root, Node::Pane(placeholder));
+        self.root = split_at(old, target, Direction::Horizontal, id);
+        self.focus = id;
+        Some(id)
+    }
+
+    /// Toggle float state for the given pane id.
+    /// If the pane is floating, unfloat it. If not, float it.
+    pub fn toggle_float(&mut self, id: PaneId, rect: Rect) -> bool {
+        if let Some(ref float_info) = self.float {
+            if float_info.id == id {
+                return self.unfloat_pane().is_some();
+            }
+        }
+        self.float_pane(id, rect)
+    }
+
+    /// Access the floating pane info, if any.
+    pub fn floating_pane(&self) -> Option<&FloatInfo> {
+        self.float.as_ref()
     }
 
     /// Set the ratio of a split node at the given path.
@@ -242,6 +332,9 @@ impl TileLayout {
     pub fn pane_ids(&self) -> Vec<PaneId> {
         let mut ids = Vec::new();
         collect_ids(&self.root, &mut ids);
+        if let Some(ref float) = self.float {
+            ids.push(float.id);
+        }
         ids
     }
 
@@ -253,7 +346,7 @@ impl TileLayout {
     /// Reconstruct a layout from a saved tree.
     /// Reconstruct a layout from a saved tree.
     pub fn from_saved(root: Node, focus: PaneId) -> Self {
-        Self { root, focus }
+        Self { root, focus, float: None }
     }
 }
 
@@ -560,6 +653,78 @@ mod tests {
         assert!(ids.contains(&bottom));
         // Focus stayed with root (the PaneId that was focused)
         assert_eq!(layout.focused(), root);
+    }
+
+    #[test]
+    fn float_pane_removes_from_tree_and_stores_overlay() {
+        let (mut layout, root) = TileLayout::new();
+        let right = layout.split_focused(Direction::Horizontal);
+        assert_eq!(layout.pane_count(), 2);
+
+        let float_rect = Rect::new(10, 10, 40, 20);
+        assert!(layout.float_pane(root, float_rect));
+
+        // Root is removed from tree, only right remains
+        assert_eq!(layout.pane_count(), 2);
+        let ids = layout.pane_ids();
+        assert!(!ids.contains(&root) || ids.len() == 2);
+        assert!(layout.floating_pane().is_some());
+        assert_eq!(layout.floating_pane().unwrap().id, root);
+        assert_eq!(layout.floating_pane().unwrap().rect, float_rect);
+    }
+
+    #[test]
+    fn unfloat_pane_reinserts_into_tree() {
+        let (mut layout, root) = TileLayout::new();
+        let right = layout.split_focused(Direction::Horizontal);
+
+        let float_rect = Rect::new(10, 10, 40, 20);
+        layout.float_pane(root, float_rect);
+        assert!(layout.floating_pane().is_some());
+
+        let result = layout.unfloat_pane();
+        assert_eq!(result, Some(root));
+        assert!(layout.floating_pane().is_none());
+        assert!(layout.pane_ids().contains(&root));
+        assert!(layout.pane_ids().contains(&right));
+    }
+
+    #[test]
+    fn toggle_float_pane_cycles_state() {
+        let (mut layout, root) = TileLayout::new();
+        let _right = layout.split_focused(Direction::Horizontal);
+
+        let float_rect = Rect::new(10, 10, 40, 20);
+
+        // Float it
+        assert!(layout.toggle_float(root, float_rect));
+        assert!(layout.floating_pane().is_some());
+
+        // Unfloat it
+        assert!(layout.toggle_float(root, float_rect));
+        assert!(layout.floating_pane().is_none());
+    }
+
+    #[test]
+    fn float_last_pane_is_noop() {
+        let (mut layout, root) = TileLayout::new();
+        let float_rect = Rect::new(10, 10, 40, 20);
+        assert!(!layout.float_pane(root, float_rect));
+        assert!(layout.floating_pane().is_none());
+    }
+
+    #[test]
+    fn close_focused_floating_pane() {
+        let (mut layout, root) = TileLayout::new();
+        let right = layout.split_focused(Direction::Horizontal);
+
+        let float_rect = Rect::new(10, 10, 40, 20);
+        layout.float_pane(root, float_rect);
+        layout.focus_pane(root);
+
+        assert!(layout.close_focused());
+        assert!(layout.floating_pane().is_none());
+        assert!(!layout.pane_ids().contains(&root));
     }
 }
 

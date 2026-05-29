@@ -506,6 +506,7 @@ pub(crate) enum NavigateAction {
     SwapPaneRight,
     SwapPaneUp,
     SwapPaneDown,
+    ToggleFloat,
     MovePaneLeft,
     MovePaneRight,
     MovePaneUp,
@@ -620,6 +621,7 @@ fn action_for_key(
         (&kb.swap_pane_right, NavigateAction::SwapPaneRight),
         (&kb.swap_pane_up, NavigateAction::SwapPaneUp),
         (&kb.swap_pane_down, NavigateAction::SwapPaneDown),
+        (&kb.toggle_float, NavigateAction::ToggleFloat),
         (&kb.move_pane_left, NavigateAction::MovePaneLeft),
         (&kb.move_pane_right, NavigateAction::MovePaneRight),
         (&kb.move_pane_up, NavigateAction::MovePaneUp),
@@ -834,6 +836,10 @@ pub(super) fn execute_navigate_action_in_context(
         }
         NavigateAction::SwapPaneDown => {
             state.swap_pane_direction(NavDirection::Down);
+            leave_navigate_mode(state);
+        }
+        NavigateAction::ToggleFloat => {
+            state.toggle_float();
             leave_navigate_mode(state);
         }
         NavigateAction::MovePaneLeft => {
