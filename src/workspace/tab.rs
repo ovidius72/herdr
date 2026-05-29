@@ -338,6 +338,19 @@ impl Tab {
         })
     }
 
+    /// Swap the positions of two panes in this tab's layout tree.
+    /// Both panes must exist. Returns true if the swap happened.
+    pub fn swap_panes(&mut self, a: PaneId, b: PaneId) -> bool {
+        if a == b {
+            return false;
+        }
+        if !self.panes.contains_key(&a) || !self.panes.contains_key(&b) {
+            return false;
+        }
+        self.layout.swap_panes(a, b);
+        true
+    }
+
     pub fn close_focused(&mut self) -> Option<DetachedPane> {
         let pane_id = self.layout.focused();
         self.detach_pane(pane_id)

@@ -541,6 +541,41 @@ impl Workspace {
         self.public_pane_numbers.get(&pane_id).copied()
     }
 
+    /// Swap the visual positions of two panes. Both must be in the same tab.
+    /// Returns true if the swap happened.
+    pub(crate) fn swap_panes(&mut self, a: PaneId, b: PaneId) -> bool {
+        if a == b {
+            return false;
+        }
+        let Some(tab_idx) = self.find_tab_index_for_pane(a) else {
+            return false;
+        };
+        if self.find_tab_index_for_pane(b) != Some(tab_idx) {
+            return false;
+        }
+        if !self.tabs[tab_idx].swap_panes(a, b) {
+            return false;
+        }
+        // Root pane identity stays with the PaneId — no update needed.
+        true
+    }
+
+    /// Re-assign public pane numbers (1-1, 1-2, …) to match the current visual
+    /// left-to-right, top-to-bottom traversal order.
+    pub(crate) fn reassign_public_pane_numbers_visually(&mut self) {
+        let Some(tab) = self.active_tab() else {
+            return;
+        };
+        // Collect pane ids in BSP traversal order (visual left-to-right, top-to-bottom).
+        let visual_order: Vec<PaneId> = tab.layout.pane_ids();
+        self.public_pane_numbers.clear();
+        for (i, pane_id) in visual_order.into_iter().enumerate() {
+            let number = i + 1;
+            self.public_pane_numbers.insert(pane_id, number);
+        }
+        self.next_public_pane_number = self.public_pane_numbers.len() + 1;
+    }
+
     pub fn set_custom_name(&mut self, name: String) {
         self.custom_name = Some(name);
     }

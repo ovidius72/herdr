@@ -215,6 +215,14 @@ pub struct KeysConfig {
     pub cycle_pane_previous: BindingConfig,
     /// Focus the last focused pane across workspaces and tabs. Unset by default.
     pub last_pane: BindingConfig,
+    /// Swap focused pane with the left neighbor. Default: "prefix+ctrl+left"
+    pub swap_pane_left: BindingConfig,
+    /// Swap focused pane with the right neighbor. Default: "prefix+ctrl+right"
+    pub swap_pane_right: BindingConfig,
+    /// Swap focused pane with the neighbor above. Default: "prefix+ctrl+up"
+    pub swap_pane_up: BindingConfig,
+    /// Swap focused pane with the neighbor below. Default: "prefix+ctrl+down"
+    pub swap_pane_down: BindingConfig,
     /// Split pane vertically (side by side). Default: "prefix+v"
     pub split_vertical: BindingConfig,
     /// Split pane horizontally (stacked). Default: "prefix+minus"
@@ -399,6 +407,10 @@ impl Default for KeysConfig {
             cycle_pane_next: BindingConfig::one("prefix+tab"),
             cycle_pane_previous: BindingConfig::one("prefix+shift+tab"),
             last_pane: BindingConfig::empty(),
+            swap_pane_left: BindingConfig::one("prefix+ctrl+left"),
+            swap_pane_right: BindingConfig::one("prefix+ctrl+right"),
+            swap_pane_up: BindingConfig::one("prefix+ctrl+up"),
+            swap_pane_down: BindingConfig::one("prefix+ctrl+down"),
             split_vertical: BindingConfig::one("prefix+v"),
             split_horizontal: BindingConfig::one("prefix+minus"),
             close_pane: BindingConfig::one("prefix+x"),

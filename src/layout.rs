@@ -147,6 +147,22 @@ impl TileLayout {
         }
     }
 
+    /// Swap the positions of two panes in the BSP tree.
+    /// Both panes must exist in the layout. This only swaps leaf `PaneId` values
+    /// — no PaneState or runtime changes are needed since both panes already exist.
+    /// Focus stays on whichever PaneId was focused before the swap.
+    pub fn swap_panes(&mut self, a: PaneId, b: PaneId) -> bool {
+        if a == b {
+            return false;
+        }
+        let ids = self.pane_ids();
+        if !ids.contains(&a) || !ids.contains(&b) {
+            return false;
+        }
+        swap_nodes(&mut self.root, a, b);
+        true
+    }
+
     pub fn focus_pane(&mut self, id: PaneId) {
         if self.pane_ids().contains(&id) {
             self.focus = id;
@@ -382,6 +398,22 @@ fn split_at(node: Node, target: PaneId, direction: Direction, new_id: PaneId) ->
     }
 }
 
+/// Swap all occurrences of PaneId `a` with `b` and vice versa in the tree.
+/// This is a leaf-level swap — only `Node::Pane` values are exchanged.
+fn swap_nodes(node: &mut Node, a: PaneId, b: PaneId) {
+    match node {
+        Node::Pane(id) if *id == a => *node = Node::Pane(b),
+        Node::Pane(id) if *id == b => *node = Node::Pane(a),
+        Node::Pane(_) => {}
+        Node::Split {
+            first, second, ..
+        } => {
+            swap_nodes(first, a, b);
+            swap_nodes(second, a, b);
+        }
+    }
+}
+
 fn remove_pane(node: Node, target: PaneId) -> Option<Node> {
     match node {
         Node::Pane(id) if id == target => None,
@@ -463,3 +495,71 @@ fn split_rect(area: Rect, direction: Direction, ratio: f32) -> (Rect, Rect) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::layout::Direction;
+
+    #[test]
+    fn swap_panes_exchanges_leaf_values_in_tree() {
+        let (mut layout, root) = TileLayout::new();
+        let right = layout.split_focused(Direction::Horizontal);
+        let ids = layout.pane_ids();
+        assert_eq!(ids, vec![root, right]);
+
+        layout.swap_panes(root, right);
+        let ids = layout.pane_ids();
+        assert_eq!(ids, vec![right, root]);
+    }
+
+    #[test]
+    fn swap_panes_self_is_noop() {
+        let (mut layout, root) = TileLayout::new();
+        assert!(!layout.swap_panes(root, root));
+        assert_eq!(layout.pane_ids(), vec![root]);
+    }
+
+    #[test]
+    fn swap_panes_missing_ids_returns_false() {
+        let (mut layout, root) = TileLayout::new();
+        let phantom = PaneId::from_raw(999);
+        assert!(!layout.swap_panes(root, phantom));
+        assert!(!layout.swap_panes(phantom, root));
+        assert_eq!(layout.pane_ids(), vec![root]);
+    }
+
+    #[test]
+    fn swap_panes_focus_preserved() {
+        let (mut layout, root) = TileLayout::new();
+        let right = layout.split_focused(Direction::Horizontal);
+        assert_eq!(layout.focused(), right);
+
+        layout.swap_panes(root, right);
+        // Focus stays with the same PaneId
+        assert_eq!(layout.focused(), right);
+    }
+
+    #[test]
+    fn swap_panes_deep_tree() {
+        let (mut layout, root) = TileLayout::new();
+        // Split root horizontally → root | right
+        let right = layout.split_focused(Direction::Horizontal);
+        // Focus was on 'right'; split it vertically → right has top | bottom
+        let bottom = layout.split_focused(Direction::Vertical);
+        // Tree: [root | [top | bottom]]
+        // Focus is 'bottom'
+        let top = layout.pane_ids()[1]; // right's top half
+
+        layout.focus_pane(root);
+        layout.swap_panes(root, bottom);
+
+        let ids = layout.pane_ids();
+        // After swap: bottom and root exchange positions
+        assert!(ids.contains(&root));
+        assert!(ids.contains(&bottom));
+        // Focus stayed with root (the PaneId that was focused)
+        assert_eq!(layout.focused(), root);
+    }
+}
+

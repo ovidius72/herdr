@@ -1351,6 +1351,55 @@ impl AppState {
         }
     }
 
+    /// Swap the focused pane with a target pane in the same tab.
+    /// Returns true if the swap happened.
+    pub fn swap_focused_with(&mut self, target_pane: PaneId) -> bool {
+        let Some(ws_idx) = self.active else {
+            return false;
+        };
+        let Some(ws) = self.workspaces.get_mut(ws_idx) else {
+            return false;
+        };
+        let Some(focused) = ws.focused_pane_id() else {
+            return false;
+        };
+        if focused == target_pane {
+            return false;
+        }
+        if !ws.swap_panes(focused, target_pane) {
+            return false;
+        }
+        ws.reassign_public_pane_numbers_visually();
+        self.mark_session_dirty();
+        true
+    }
+
+    /// Swap the focused pane with its nearest neighbor in `direction`.
+    /// Returns true if a swap occurred.
+    pub fn swap_pane_direction(&mut self, direction: NavDirection) -> bool {
+        let Some(ws_idx) = self.active else {
+            return false;
+        };
+        let Some(tab) = self
+            .workspaces
+            .get(ws_idx)
+            .and_then(|ws| ws.active_tab())
+        else {
+            return false;
+        };
+        // Use an arbitrary area for layout — we only need relative positions.
+        // Provide a large enough rect so the layout computes positions.
+        let layout_area = ratatui::layout::Rect::new(0, 0, 1000, 1000);
+        let panes = tab.layout.panes(layout_area);
+        let Some(focused) = panes.iter().find(|p| p.is_focused) else {
+            return false;
+        };
+        let Some(neighbor) = find_in_direction(focused, direction, &panes) else {
+            return false;
+        };
+        self.swap_focused_with(neighbor)
+    }
+
     pub fn last_pane(&mut self) {
         let Some(target) = self.previous_pane_focus.clone() else {
             return;
@@ -3923,5 +3972,124 @@ mod tests {
         assert_eq!(state.request_remove_linked_worktree, None);
         assert_eq!(state.workspaces.len(), 1);
         assert_eq!(state.workspaces[0].display_name(), "selected");
+    }
+
+    // -----------------------------------------------------------------------
+    // swap_panes tests
+    // -----------------------------------------------------------------------
+
+    fn assert_pane_ids_in_visual_order(
+        state: &AppState,
+        ws_idx: usize,
+        expected: &[PaneId],
+    ) {
+        let layout_area = ratatui::layout::Rect::new(0, 0, 1000, 1000);
+        let panes = state.workspaces[ws_idx].tabs[0]
+            .layout
+            .panes(layout_area);
+        let ids: Vec<PaneId> = panes.into_iter().map(|p| p.id).collect();
+        assert_eq!(
+            ids, expected,
+            "visual order should match expected after swap"
+        );
+    }
+
+    fn assert_public_pane_numbers(
+        state: &AppState,
+        ws_idx: usize,
+        expected: &[(PaneId, usize)],
+    ) {
+        for (pane_id, expected_number) in expected {
+            let actual = state.workspaces[ws_idx].public_pane_number(*pane_id);
+            assert_eq!(
+                actual,
+                Some(*expected_number),
+                "pane {:?} should have public number {}",
+                pane_id,
+                expected_number
+            );
+        }
+    }
+
+    #[test]
+    fn swap_panes_exchanges_visual_positions() {
+        let mut state = app_with_workspaces(&["test"]);
+        let root = state.workspaces[0].tabs[0].root_pane;
+        let right = state.workspaces[0].test_split(Direction::Horizontal);
+
+        // After split_focused, layout focus is on the new pane (right).
+        // Focus root first so we can swap it with right.
+        state.focus_pane_in_workspace(0, root);
+
+        // Before swap: root is left, right is right
+        assert_pane_ids_in_visual_order(&state, 0, &[root, right]);
+
+        assert!(state.swap_focused_with(right));
+
+        // After swap: root moved right, right moved left
+        assert_pane_ids_in_visual_order(&state, 0, &[right, root]);
+    }
+
+    #[test]
+    fn swap_panes_self_is_noop() {
+        let mut state = app_with_workspaces(&["test"]);
+        let root = state.workspaces[0].tabs[0].root_pane;
+        state.workspaces[0].test_split(Direction::Horizontal);
+
+        // After split, focus is on the new pane. Try swapping it with itself.
+        let focused = state.workspaces[0].focused_pane_id().unwrap();
+        assert!(!state.swap_focused_with(focused));
+
+        // Try swapping root with root (root is not focused, so must fail at swap_panes level)
+        state.focus_pane_in_workspace(0, root);
+        assert!(!state.swap_focused_with(root));
+    }
+
+    #[test]
+    fn swap_panes_different_tabs_rejected() {
+        let mut state = app_with_workspaces(&["test"]);
+        let root = state.workspaces[0].tabs[0].root_pane;
+        let tab2 = state.workspaces[0].test_add_tab(Some("tab2"));
+        let tab2_root = state.workspaces[0].tabs[tab2].root_pane;
+
+        // Focus tab 2's root pane, try swapping with tab 1's root pane
+        state.switch_tab(tab2);
+        assert!(!state.swap_focused_with(root));
+    }
+
+    #[test]
+    fn swap_pane_direction_finds_neighbor() {
+        let mut state = app_with_workspaces(&["test"]);
+        let root = state.workspaces[0].tabs[0].root_pane;
+        let middle = state.workspaces[0].test_split(Direction::Horizontal);
+        let right = state.workspaces[0].test_split(Direction::Horizontal);
+
+        // Layout: [root | middle | right]
+        // Focus is on 'right' (last split)
+        assert_pane_ids_in_visual_order(&state, 0, &[root, middle, right]);
+
+        // Focus root first, then swap rightwards
+        state.focus_pane_in_workspace(0, root);
+        assert!(state.swap_pane_direction(NavDirection::Right));
+
+        // root swapped with middle: [middle | root | right]
+        assert_pane_ids_in_visual_order(&state, 0, &[middle, root, right]);
+    }
+
+    #[test]
+    fn swap_panes_reassigns_public_numbers() {
+        let mut state = app_with_workspaces(&["test"]);
+        let root = state.workspaces[0].tabs[0].root_pane;
+        let right = state.workspaces[0].test_split(Direction::Horizontal);
+
+        state.focus_pane_in_workspace(0, root);
+
+        // Before swap: root is pane 1, right is pane 2
+        assert_public_pane_numbers(&state, 0, &[(root, 1), (right, 2)]);
+
+        assert!(state.swap_focused_with(right));
+
+        // After swap: right (now visually first) gets pane 1, root gets pane 2
+        assert_public_pane_numbers(&state, 0, &[(right, 1), (root, 2)]);
     }
 }

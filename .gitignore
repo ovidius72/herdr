@@ -15,5 +15,6 @@ __pycache__/
 /.pi/todos
 /.pi/issues
 /.pi/cache
+/.pi/gsd/
 /result
 /result-*
