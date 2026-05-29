@@ -1400,6 +1400,30 @@ impl AppState {
         self.swap_focused_with(neighbor)
     }
 
+    /// Move the focused pane in a direction.
+    /// If there's a neighbor, swap with it.
+    /// If moving to an edge, restructure the tree to place the pane there.
+    pub fn move_pane_direction(&mut self, direction: NavDirection) -> bool {
+        let Some(ws_idx) = self.active else {
+            return false;
+        };
+        let Some(ws) = self.workspaces.get_mut(ws_idx) else {
+            return false;
+        };
+        let Some(tab) = ws.active_tab_mut() else {
+            return false;
+        };
+        // Use an arbitrary area for layout — we only need relative positions.
+        let layout_area = ratatui::layout::Rect::new(0, 0, 1000, 1000);
+        if tab.layout.move_pane(direction, layout_area) {
+            ws.reassign_public_pane_numbers_visually();
+            self.mark_session_dirty();
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn last_pane(&mut self) {
         let Some(target) = self.previous_pane_focus.clone() else {
             return;

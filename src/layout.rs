@@ -163,6 +163,59 @@ impl TileLayout {
         true
     }
 
+    /// Move the focused pane in a direction.
+    /// If there's a neighbor, swap with it.
+    /// If moving to an edge, restructure the tree to place the pane there.
+    pub fn move_pane(&mut self, direction: NavDirection, area: Rect) -> bool {
+        let panes = self.panes(area);
+        let Some(focused) = panes.iter().find(|p| p.id == self.focus) else {
+            return false;
+        };
+
+        // Try to find a neighbor in the direction
+        if let Some(neighbor) = find_in_direction(focused, direction, &panes) {
+            return self.swap_panes(self.focus, neighbor);
+        }
+
+        // No neighbor: restructure the tree to place the pane at the edge
+        let focused_id = self.focus;
+        let placeholder = PaneId::from_raw(0);
+        let old_root = std::mem::replace(&mut self.root, Node::Pane(placeholder));
+
+        // Remove the focused pane from the tree
+        let Some(remaining) = remove_pane(old_root, focused_id) else {
+            return false;
+        };
+
+        // Determine split direction and order based on move direction
+        let (split_dir, focused_first) = match direction {
+            NavDirection::Left => (Direction::Horizontal, true),
+            NavDirection::Right => (Direction::Horizontal, false),
+            NavDirection::Up => (Direction::Vertical, true),
+            NavDirection::Down => (Direction::Vertical, false),
+        };
+
+        // Create new root split with focused pane at the edge
+        let new_root = if focused_first {
+            Node::Split {
+                direction: split_dir,
+                ratio: 0.5,
+                first: Box::new(Node::Pane(focused_id)),
+                second: Box::new(remaining),
+            }
+        } else {
+            Node::Split {
+                direction: split_dir,
+                ratio: 0.5,
+                first: Box::new(remaining),
+                second: Box::new(Node::Pane(focused_id)),
+            }
+        };
+
+        self.root = new_root;
+        true
+    }
+
     pub fn focus_pane(&mut self, id: PaneId) {
         if self.pane_ids().contains(&id) {
             self.focus = id;
@@ -560,6 +613,79 @@ mod tests {
         assert!(ids.contains(&bottom));
         // Focus stayed with root (the PaneId that was focused)
         assert_eq!(layout.focused(), root);
+    }
+
+    #[test]
+    fn move_pane_swaps_with_neighbor() {
+        let (mut layout, root) = TileLayout::new();
+        let right = layout.split_focused(Direction::Horizontal);
+        let area = Rect::new(0, 0, 100, 100);
+
+        // Focus is on 'right', move left should swap with root
+        layout.focus_pane(right);
+        assert!(layout.move_pane(NavDirection::Left, area));
+
+        // Now root is on the right, right is on the left
+        let ids = layout.pane_ids();
+        assert_eq!(ids, vec![right, root]);
+    }
+
+    #[test]
+    fn move_pane_restructures_tree_at_edge() {
+        let (mut layout, root) = TileLayout::new();
+        let right = layout.split_focused(Direction::Horizontal);
+        let area = Rect::new(0, 0, 100, 100);
+
+        // Focus is on 'root' (leftmost), move left should restructure
+        layout.focus_pane(root);
+        assert!(layout.move_pane(NavDirection::Left, area));
+
+        // Tree is restructured: root is now on the far left with a new split
+        // The exact structure depends on implementation, but root should still be focused
+        assert_eq!(layout.focused(), root);
+        assert_eq!(layout.pane_count(), 2);
+    }
+
+    #[test]
+    fn move_pane_right_restructures_at_right_edge() {
+        let (mut layout, root) = TileLayout::new();
+        let right = layout.split_focused(Direction::Horizontal);
+        let area = Rect::new(0, 0, 100, 100);
+
+        // Focus is on 'right' (rightmost), move right should restructure
+        layout.focus_pane(right);
+        assert!(layout.move_pane(NavDirection::Right, area));
+
+        assert_eq!(layout.focused(), right);
+        assert_eq!(layout.pane_count(), 2);
+    }
+
+    #[test]
+    fn move_pane_up_restructures_at_top_edge() {
+        let (mut layout, root) = TileLayout::new();
+        let bottom = layout.split_focused(Direction::Vertical);
+        let area = Rect::new(0, 0, 100, 100);
+
+        // Focus is on 'root' (top), move up should restructure
+        layout.focus_pane(root);
+        assert!(layout.move_pane(NavDirection::Up, area));
+
+        assert_eq!(layout.focused(), root);
+        assert_eq!(layout.pane_count(), 2);
+    }
+
+    #[test]
+    fn move_pane_down_restructures_at_bottom_edge() {
+        let (mut layout, root) = TileLayout::new();
+        let top = layout.split_focused(Direction::Vertical);
+        let area = Rect::new(0, 0, 100, 100);
+
+        // Focus is on 'top' (bottom), move down should restructure
+        layout.focus_pane(top);
+        assert!(layout.move_pane(NavDirection::Down, area));
+
+        assert_eq!(layout.focused(), top);
+        assert_eq!(layout.pane_count(), 2);
     }
 }
 

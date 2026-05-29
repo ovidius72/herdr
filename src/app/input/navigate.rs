@@ -837,19 +837,19 @@ pub(super) fn execute_navigate_action_in_context(
             leave_navigate_mode(state);
         }
         NavigateAction::MovePaneLeft => {
-            state.swap_pane_direction(NavDirection::Left);
+            state.move_pane_direction(NavDirection::Left);
             leave_navigate_mode(state);
         }
         NavigateAction::MovePaneRight => {
-            state.swap_pane_direction(NavDirection::Right);
+            state.move_pane_direction(NavDirection::Right);
             leave_navigate_mode(state);
         }
         NavigateAction::MovePaneUp => {
-            state.swap_pane_direction(NavDirection::Up);
+            state.move_pane_direction(NavDirection::Up);
             leave_navigate_mode(state);
         }
         NavigateAction::MovePaneDown => {
-            state.swap_pane_direction(NavDirection::Down);
+            state.move_pane_direction(NavDirection::Down);
             leave_navigate_mode(state);
         }
         NavigateAction::CyclePanePrevious => {
