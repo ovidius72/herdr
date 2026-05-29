@@ -4092,4 +4092,35 @@ mod tests {
         // After swap: right (now visually first) gets pane 1, root gets pane 2
         assert_public_pane_numbers(&state, 0, &[(right, 1), (root, 2)]);
     }
+
+    #[test]
+    fn move_pane_direction_swaps_with_neighbor() {
+        let mut state = app_with_workspaces(&["test"]);
+        let root = state.workspaces[0].tabs[0].root_pane;
+        let middle = state.workspaces[0].test_split(Direction::Horizontal);
+        let right = state.workspaces[0].test_split(Direction::Horizontal);
+
+        // Layout: [root | middle | right]
+        // Focus is on 'right' (last split)
+        assert_pane_ids_in_visual_order(
+            &state, 0, &[root, middle, right]);
+
+        // Move focused pane (right) left — swaps with middle
+        assert!(state.swap_pane_direction(NavDirection::Left));
+
+        // Layout: [root | right | middle]
+        assert_pane_ids_in_visual_order(
+            &state, 0, &[root, right, middle]);
+    }
+
+    #[test]
+    fn move_pane_direction_at_edge_is_noop() {
+        let mut state = app_with_workspaces(&["test"]);
+        let root = state.workspaces[0].tabs[0].root_pane;
+        state.workspaces[0].test_split(Direction::Horizontal);
+
+        // Focus is on the new (right) pane
+        // Move right — no neighbor, no-op
+        assert!(!state.swap_pane_direction(NavDirection::Right));
+    }
 }

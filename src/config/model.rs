@@ -223,6 +223,14 @@ pub struct KeysConfig {
     pub swap_pane_up: BindingConfig,
     /// Swap focused pane with the neighbor below. Default: "prefix+ctrl+down"
     pub swap_pane_down: BindingConfig,
+    /// Move focused pane to the left. Default: "prefix+shift+left"
+    pub move_pane_left: BindingConfig,
+    /// Move focused pane to the right. Default: "prefix+shift+right"
+    pub move_pane_right: BindingConfig,
+    /// Move focused pane up. Default: "prefix+shift+up"
+    pub move_pane_up: BindingConfig,
+    /// Move focused pane down. Default: "prefix+shift+down"
+    pub move_pane_down: BindingConfig,
     /// Split pane vertically (side by side). Default: "prefix+v"
     pub split_vertical: BindingConfig,
     /// Split pane horizontally (stacked). Default: "prefix+minus"
@@ -411,6 +419,10 @@ impl Default for KeysConfig {
             swap_pane_right: BindingConfig::one("prefix+ctrl+right"),
             swap_pane_up: BindingConfig::one("prefix+ctrl+up"),
             swap_pane_down: BindingConfig::one("prefix+ctrl+down"),
+            move_pane_left: BindingConfig::one("prefix+shift+left"),
+            move_pane_right: BindingConfig::one("prefix+shift+right"),
+            move_pane_up: BindingConfig::one("prefix+shift+up"),
+            move_pane_down: BindingConfig::one("prefix+shift+down"),
             split_vertical: BindingConfig::one("prefix+v"),
             split_horizontal: BindingConfig::one("prefix+minus"),
             close_pane: BindingConfig::one("prefix+x"),

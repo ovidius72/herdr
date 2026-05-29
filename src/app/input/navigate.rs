@@ -506,6 +506,10 @@ pub(crate) enum NavigateAction {
     SwapPaneRight,
     SwapPaneUp,
     SwapPaneDown,
+    MovePaneLeft,
+    MovePaneRight,
+    MovePaneUp,
+    MovePaneDown,
     EditScrollback,
     CopyMode,
     Zoom,
@@ -616,6 +620,10 @@ fn action_for_key(
         (&kb.swap_pane_right, NavigateAction::SwapPaneRight),
         (&kb.swap_pane_up, NavigateAction::SwapPaneUp),
         (&kb.swap_pane_down, NavigateAction::SwapPaneDown),
+        (&kb.move_pane_left, NavigateAction::MovePaneLeft),
+        (&kb.move_pane_right, NavigateAction::MovePaneRight),
+        (&kb.move_pane_up, NavigateAction::MovePaneUp),
+        (&kb.move_pane_down, NavigateAction::MovePaneDown),
         (&kb.resize_mode, NavigateAction::EnterResizeMode),
         (&kb.toggle_sidebar, NavigateAction::ToggleSidebar),
         (&kb.reload_config, NavigateAction::ReloadConfig),
@@ -825,6 +833,22 @@ pub(super) fn execute_navigate_action_in_context(
             leave_navigate_mode(state);
         }
         NavigateAction::SwapPaneDown => {
+            state.swap_pane_direction(NavDirection::Down);
+            leave_navigate_mode(state);
+        }
+        NavigateAction::MovePaneLeft => {
+            state.swap_pane_direction(NavDirection::Left);
+            leave_navigate_mode(state);
+        }
+        NavigateAction::MovePaneRight => {
+            state.swap_pane_direction(NavDirection::Right);
+            leave_navigate_mode(state);
+        }
+        NavigateAction::MovePaneUp => {
+            state.swap_pane_direction(NavDirection::Up);
+            leave_navigate_mode(state);
+        }
+        NavigateAction::MovePaneDown => {
             state.swap_pane_direction(NavDirection::Down);
             leave_navigate_mode(state);
         }
