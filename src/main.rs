@@ -147,6 +147,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # split_horizontal = "prefix+minus"
 # close_pane = "prefix+x"
 # zoom = "prefix+z"       # legacy alias: fullscreen
+# toggle_float = "prefix+f"
 # resize_mode = "prefix+r"
 # toggle_sidebar = "prefix+b"
 

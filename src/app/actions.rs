@@ -1374,6 +1374,30 @@ impl AppState {
         true
     }
 
+    /// Toggle float state for the focused pane.
+    /// If floating, unfloat it (re-insert into BSP tree).
+    /// If tiled, float it (remove from BSP tree, show as overlay).
+    pub fn toggle_float(&mut self) {
+        let Some(ws_idx) = self.active else {
+            return;
+        };
+        let Some(ws) = self.workspaces.get_mut(ws_idx) else {
+            return;
+        };
+        let Some(focused) = ws.focused_pane_id() else {
+            return;
+        };
+        let Some(tab) = ws.active_tab_mut() else {
+            return;
+        };
+        // Use a centered rect for the floating pane (50% of area)
+        let float_rect = ratatui::layout::Rect::new(25, 12, 50, 24);
+        if tab.layout.toggle_float(focused, float_rect) {
+            ws.reassign_public_pane_numbers_visually();
+            self.mark_session_dirty();
+        }
+    }
+
     /// Swap the focused pane with its nearest neighbor in `direction`.
     /// Returns true if a swap occurred.
     pub fn swap_pane_direction(&mut self, direction: NavDirection) -> bool {
