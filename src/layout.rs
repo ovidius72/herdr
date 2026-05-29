@@ -323,6 +323,7 @@ impl TileLayout {
     }
 
     /// Access the floating pane info, if any.
+    #[allow(dead_code)]
     pub fn floating_pane(&self) -> Option<&FloatInfo> {
         self.float.as_ref()
     }
